@@ -180,7 +180,7 @@ The heatsink and the pot above aren't available in Jordan, so for a test build I
 | | Original design | Build variant |
 |---|---|---|
 | Heatsink | Assmann V6560W, 10 K/W, soldered to the PCB | TO-220 heatsink, 15 × 10 × 20 mm (Mikroelectron ME-13388), screwed to the LM317's tab only, no PCB pads |
-| Pot | 2 kΩ, Alps RK09K panel-style | 1 kΩ multi-turn trimmer (3296W-style) |
+| Pot | 2 kΩ, Alps RK09K panel-style | 1 kΩ 25-turn top-adjust trimmer (Baoter 3296W, ±10 %). Clockwise raises the output |
 | Diodes | 1N4002 | 1N4007 (same DO-41 package, higher voltage rating) |
 | Screw terminals | Phoenix MKDS 1,5/2-5,08 | KF301-2P (5.0 mm pitch, fits the 5.08 mm footprint) |
 | R1 | 240 Ω | 150 Ω |
@@ -198,7 +198,7 @@ Before ordering, I checked the footprints by printing the layout at 1:1 and push
 
 ![Build variant layout](images/build_pcb_layout.png)
 
-*Figure 12: Build variant layout. The trimmer is in the bottom-left corner and the heatsink outline sits behind the LM317's tab.*
+*Figure 12: Build variant layout. The top-adjust trimmer sits in the bottom-left corner, and the heatsink outline sits behind the LM317's tab.*
 
 ![Build variant 3D render](images/build_pcb_3d_top.png)
 
