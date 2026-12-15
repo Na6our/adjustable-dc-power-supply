@@ -1,6 +1,6 @@
 LTspice 26.0.0 for Windows
 Circuit: C:\Users\Hamza\Documents\Projects\LM317_V2\simulations\LM317_V2_Stage2\LM317_V2_Stage2.net
-Start Time: Tue Dec 15 22:00:45 2026
+Start Time: Tue Dec 15 22:19:53 2026
 solver = Normal
 Maximum thread count: 12
 tnom = 27
@@ -10,7 +10,7 @@ Direct Newton iteration failed to find operating point.
 Starting Gmin stepping
 Gmin stepping succeeded in finding the operating point.
 
-Total elapsed time: 0.519 seconds.
+Total elapsed time: 0.512 seconds.
 
 Files loaded:
 C:\Users\Hamza\Documents\Projects\LM317_V2\simulations\LM317_V2_Stage2\LM317_V2_Stage2.net
@@ -20,10 +20,12 @@ C:\Users\Hamza\AppData\Local\LTspice\lib\sub\LT1013.sub
 C:\Users\Hamza\AppData\Local\LTspice\lib\sub\LT317A.sub
 C:\Users\Hamza\AppData\Local\LTspice\lib\sub\potentiometer_standard.lib
 
-iload: AVG(I(Rload) )=0.248343697483 FROM 0.08 TO 0.1
-vout: AVG(V(out)-V(on) )=1.24171848772 FROM 0.08 TO 0.1
-vec3: AVG(V(vb)-V(lin) )=10.0832969169 FROM 0.08 TO 0.1
-vdrv: AVG(V(drv) )=1.71760748921 FROM 0.08 TO 0.1
-vset: AVG(V(vset) )=1.3761943988 FROM 0.08 TO 0.1
-vamp: AVG(V(vamp) )=1.37605895833 FROM 0.08 TO 0.1
-vz: AVG(V(vz) )=5.09166193008 FROM 0.08 TO 0.1
+iload: AVG(I(Rload) )=0.248343590655 FROM 0.08 TO 0.1
+vout: AVG(V(out)-V(on) )=1.24171795347 FROM 0.08 TO 0.1
+vec3: AVG(V(vb)-V(lin) )=10.0814234461 FROM 0.08 TO 0.1
+vdrv: AVG(V(drv) )=1.71762512057 FROM 0.08 TO 0.1
+vset: AVG(V(vset) )=1.37619381265 FROM 0.08 TO 0.1
+vamp: AVG(V(vamp) )=1.37605837268 FROM 0.08 TO 0.1
+vz: AVG(V(vz) )=5.0916595459 FROM 0.08 TO 0.1
+vx: AVG(V(x) )=1.79352867603 FROM 0.08 TO 0.1
+iled: AVG(I(LED1) )=0.00527545689452 FROM 0.08 TO 0.1
