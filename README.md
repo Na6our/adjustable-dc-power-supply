@@ -2,7 +2,7 @@
 
 A small bench supply built around the LM317: 15 V DC in, adjustable output, on a 40 × 40 mm board. Designed and verified in LTspice, PCB layout in KiCad.
 
-**Status:** simulation, thermal design and PCB layout done. A test version with locally available parts ([Build variant](#build-variant)) is ready to order; parts are bought.
+**Status:** v1 simulation, thermal design and PCB layout done; a test version with locally available parts ([Build variant](#build-variant)) is ready to order and its parts are bought. **v2** adds an adjustable current limit built from BJTs, op-amps and Zener diodes ([Version 2](#version-2-adjustable-current-limit)). Parts are bought, and stages 1 and 2 of the LTspice simulation are done.
 
 ## Spec
 
@@ -204,6 +204,169 @@ Before ordering, I checked the footprints by printing the layout at 1:1 and push
 
 *Figure 13: Build variant, 3D render.*
 
+## Version 2: adjustable current limit
+
+My professor approved the project for the Electronics 1 final, but said it was light on the course's core topics: transistors and amplifiers. v2 keeps the LM317 exactly as in the build variant and adds a second control loop that limits the **current**. The supply now has two knobs, like a lab bench supply:
+
+| Knob | Sets | Range |
+|---|---|---|
+| RV1 (1 kΩ trimmer, unchanged) | Output voltage | 1.25 – 9.6 V |
+| RV2 (10 kΩ pot, new) | Current limit | 0 – 0.25 A |
+
+Below the limit the LM317 regulates the voltage as before (constant-voltage, CV). If the load tries to draw more, the current is held at the limit and the output voltage drops instead (constant-current, CC). A short circuit just gets the limit current.
+
+### How it works
+
+| Block | Parts | What it does | Course topic |
+|---|---|---|---|
+| Input | GBP210 bridge, C4 4400 µF | Accepts either polarity (or AC) and smooths it | Diodes, full-wave rectification, ripple |
+| Current sense | RS 0.5 Ω, U2A (LM358) | Turns load current into a voltage and amplifies it ×11 | Non-inverting amplifier |
+| Setpoint | DZ1 5.1 V, RTOP 27 kΩ, RV2 | Stable reference for the current-limit knob | Zener regulation |
+| Error amplifier | U2B (LM358), R10, R11, C7 | Compares measured current with the setpoint and drives DRV | Op-amp, feedback |
+| Pass stage | Q2 2N2222, RE2 270 Ω, Q3 TIP42C | Q2 turns DRV into a current; Q3 is the "tap" in front of the LM317 | BJT biasing, R_E feedback, cutoff / active / saturation |
+| CC indicator | DZ2 6.8 V, Q5 2N2222, LED | Lights the LED when the limit is active | BJT switch, Zener level shift |
+
+The divider (RV1), C2 and C3 return to **OUT−**, the top of RS, instead of ground. The drop across RS then isn't added to the output, and load regulation stays the same as v1.
+
+![v2 power path](images/v2_schematic_power.png)
+
+*Figure 14: v2 power path. Bridge → C4 → Q3 → LM317 (unchanged) → output; the load current returns through RS to the star ground.*
+
+![v2 control](images/v2_schematic_control.png)
+
+*Figure 15: v2 control circuit. Zener reference and current-set pot, U2A sense amplifier, U2B error amplifier, Q2 driver and the Q5 CC indicator.*
+
+### Parts (bought, 15.003 JOD)
+
+Everything was bought from two shops in Jordan: Waslleh Electronics and Mikroelectron. Where the exact part wasn't available I used combinations that give the same value and rating:
+
+| Needed | Bought |
+|---|---|
+| RS 0.47 Ω 1 W | 2 × 1 Ω 2 W in parallel = **0.5 Ω** |
+| RE2 270 Ω 1 W | 4 × 270 Ω ¼ W, 2 × 2 series-parallel = 270 Ω, ≈ 0.11 W each |
+| C4 3300 µF | 2 × 2200 µF 25 V in parallel = **4400 µF** |
+| C2, C3 10 µF | 22 µF 25 V |
+| Bridge | S-GBP210 (2 A, 1000 V) |
+| Zeners | 1N4733A (5.1 V) and 1N4736A (6.8 V), 1 W |
+
+The rest are the listed parts: LM317, TIP42C, 2 × 2N2222, LM358 with socket, 2 × 1N4007, 1N5819, the resistors, the B10K pot, the capacitors, a 5 mm red LED, 2 × screw terminals, 2 × TO-220 heatsinks (19 × 15 × 10 mm), 22 AWG solid wire and thermal paste. v2 goes on an 8 × 12 cm perfboard and v1 on a 4 × 6 cm one.
+
+### Design calculations
+
+**Bridge.** Two diodes always conduct, so with 15 V in, V_B = 15 − 2(0.775) = 13.45 V. The bridge also makes the input polarity-proof.
+
+**Ripple** (if fed from a 12 VAC transformer instead): ΔV = I / (2fC) = 0.25 / (2 × 50 × 4400 µF) = 0.57 V p-p.
+
+**Zener reference.** RZ = 1.5 kΩ from V_B:
+
+| | |
+|---|---|
+| I_R(min) = (12.4 − 5.1) / 1.5 kΩ | 4.87 mA |
+| Load (RTOP + RV2) = 5.1 / 37 kΩ | 0.14 mA, so I_Z ≈ 4.7 mA ≫ I_ZK = 1 mA |
+| R_L(min) = V_Z / (I_R(min) − I_ZK) | 1.32 kΩ (actual load 37 kΩ) |
+| P_Z(max) = 5.1 × (14.2 − 5.1) / 1.5 kΩ | 31 mW (part is rated 1 W) |
+
+5.1 V sits where the Zener's temperature coefficient crosses zero, so the current limit barely drifts.
+
+**Current limit.** U2A has a gain of 1 + R9/R8 = 1 + 100k/10k = 11. U2B forces V_AMP = V_SET, so:
+
+```
+I_lim = V_SET / (11 × RS) − I_div
+V_SET(max) = 5.1 V × 10k / (27k + 10k) = 1.38 V
+I_lim(max) = 1.38 / (11 × 0.5) − 0.002 = 0.248 A
+```
+
+I_div is the LM317 divider current, which also flows through RS.
+
+**Q2 (emitter-stabilised).** With DRV high (≈ 11.8 V), I_C2 ≈ (V_DRV − 0.72) / 270 Ω ≈ 40 mA, set by RE2 rather than by V_BE. If V_BE drifts by −2 mV/°C, I_C2 only changes by 2 mV / 270 Ω = 7.4 µA/°C (0.02 %/°C).
+
+**Q3 regions.**
+* **CV mode:** Q2 supplies far more base current than Q3 needs, so Q3 is **saturated** (forced β ≪ h_FE).
+* **CC mode:** DRV drops, Q3 moves into the **active region** and drops the extra voltage.
+* **DRV ≈ 0:** Q3 is **cut off**.
+
+**Q3 heat.** The worst case is a dead short at the maximum limit: P = (13.45 − 1.9) × 0.25 ≈ 2.9 W. With an assumed 25 °C/W heatsink (unmeasured, as in v1), T_J = 25 + 2.9 × (1.92 + 0.5 + 25) ≈ 105 °C in a 25 °C lab. That's why RTOP is 27 kΩ: it caps the limit at 0.25 A.
+
+### Simulation
+
+I'm building the LTspice model in three stages so that each part works before the next one goes on. I'm using the LT317A as in v1, the built-in 1N4007 and 2N2222, the LT1013 in place of the LM358, and this TIP42C model:
+
+```
+.model TIP42C PNP(IS=1e-12 BF=90 VAF=100 IKF=1.2 ISE=1e-11 NE=2 BR=5 RB=2 RC=0.08 RE=0.05 CJE=190p CJC=90p TF=10n XTB=1.5 Vceo=100 Icrating=6)
+```
+
+#### Stage 1: power path, Q3 driven by hand
+
+A voltage source (Vdrv) stands in for the op-amp, so I can set Q3's drive directly.
+
+![Stage 1 schematic](images/v2_stage1_ltspice.png)
+
+*Figure 16: Stage 1 test circuit. Vdrv replaces the op-amp output.*
+
+**Operating point** (Vdrv = 11.8 V, R_L = 50 Ω):
+
+| | Hand calc | LTspice |
+|---|---|---|
+| V_B | ≈ 13.3 V | 13.45 V |
+| V_EC3 = V_B − V_LIN | ≈ 0.05 V | 0.034 V, **Q3 saturated** |
+| Forced β₃ = I_C3 / I_B3 | ≪ 90 | 0.109 / 0.039 = 2.8 |
+| V_E2, I_E2 | 10.8 V, 40 mA | 10.81 V, 40.05 mA |
+| V_CE2 | ≈ 1.7 V | 1.86 V, **Q2 active** |
+| V_OUT | 1.2569 × 4 + 47.5 µA × 450 = 5.049 V | 5.049 V |
+| I(RS) = I_load + I_div | 0.101 + 0.0084 = 0.109 A | 0.1094 A |
+
+About 40 mA of the supply current is Q3's base drive. That's the cost of keeping it fully saturated.
+
+**Region sweep** (Vdrv 0 → 12 V, R_L = 10 Ω):
+
+![Q3 region sweep](images/v2_stage1_region_sweep.png)
+
+*Figure 17: Load current (top), V_EC of Q3 (middle) and I_C of Q2 (bottom) as Vdrv rises. Q3 is cut off below 0.8 V, active from 0.8 to 3.0 V, and saturated above 3.0 V.*
+
+| | Hand calc | LTspice |
+|---|---|---|
+| Q3 starts conducting | ≈ 0.9 V | ≈ 0.8 V |
+| Q3 saturates (β = 90) | 2.5 V | 3.0 V |
+| Q3 saturates (β = 67) | 3.05 V | 3.0 V |
+| Active-region slope β₃ / RE2 | 0.25 A/V | 0.23 A/V |
+| I_C2 at 12 V = (12 − 0.72) / 270 | 41.8 mA | ≈ 40.5 mA |
+
+With the datasheet-style β of 90, my first estimate was 2.5 V. The simulation said 3.0 V because a transistor's gain falls at high current (the model's `IKF`). At the 3.0 V corner, I_B3 = 8.4 − 0.75 = 7.7 mA for 0.513 A, so β ≈ 67. Redoing the calculation with that value matches. I_C2 rises in a straight line over the whole sweep, so Q2 stays active the whole time; only Q3 changes region.
+
+#### Stage 2: closing the current loop
+
+Vdrv is replaced by the Zener reference and the two op-amps.
+
+![Stage 2 control schematic](images/v2_stage2_ltspice.png)
+
+*Figure 18: Stage 2 additions. U2B's output becomes DRV.*
+
+![Stage 2 in LTspice](images/v2_stage2_control_ltspice.png)
+
+*Figure 19: The stage 2 control circuit in LTspice.*
+
+`.op` couldn't find a DC solution: in DC, C7 is an open circuit, so U2B has no feedback. I used a transient run with `startup` instead and averaged the last 20 ms with `.meas`.
+
+**Current-limit mode** (R_L = 5 Ω, which would want 1 A):
+
+| | Hand calc | LTspice |
+|---|---|---|
+| V_Z | 5.1 V | 5.092 V |
+| V_SET = V_Z × 10/37 | 1.376 V | 1.376 V |
+| V_AMP | = V_SET | 1.376 V (within 0.1 mV) |
+| I_load = V_SET / 5.5 − V_OUT / 600 | 0.2481 A | 0.2483 A |
+| V_OUT = I × 5 Ω | 1.242 V | 1.242 V |
+| V_EC3 | ≈ 10 V | 10.08 V, **Q3 active** |
+| V_DRV | ≈ 1.7 V | 1.72 V |
+
+The op-amp pulled DRV down from ≈ 12 V to 1.72 V. That moved Q3 from saturation into the active region and held the current at 0.248 A. Q3 now dissipates 10.08 V × 0.25 A ≈ 2.5 W.
+
+![CC start-up](images/v2_stage2_cc_startup.png)
+
+*Figure 20: Load current after switch-on with a 5 Ω load.*
+
+The current doesn't jump to the limit. It follows C6 charging. The time constant τ = (RTOP ∥ RV2) × C6 = (27k ∥ 10k) × 1 µF = 7.3 ms. After one τ the current should be 0.63 × 248 = 156 mA, and the plot shows that at about 7 ms. So C6 filters the setpoint and also gives the current limit a soft start.
+
 ## What I learned
 
 **Circuit**
@@ -251,11 +414,44 @@ Before ordering, I checked the footprints by printing the layout at 1:1 and push
 - Check pot and resistor tolerances. A ±20 % pot can push the maximum output past dropout.
 - Print the PCB at 1:1 and test-fit the real parts before ordering boards.
 
+**Version 2**
+
+- A current limit doesn't cut the current off; it holds it at the set value and lets the voltage drop. That's what makes a short circuit harmless.
+- The same transistor can be a switch or an amplifier depending on how hard it's driven. Q3 is saturated in normal use and active when limiting current.
+- An emitter resistor makes a transistor's current depend on a resistor instead of on V_BE, which drifts with temperature.
+- h_FE isn't one number. The TIP42C's β fell from 90 to about 67 at 0.5 A, which moved the saturation point from 2.5 V to 3.0 V.
+- Limiting at the LM317's input instead of pulling its ADJ pin down avoids the LM317's 1.25 V floor, so the limit still works into a short.
+- A capacitor I added for filtering (C6) also gave the current limit a soft start, with τ = 7.3 ms.
+
+**LTspice**
+
+- On LTspice's PNP symbol the emitter (the lead with the arrow) is at the bottom. I first had Q3 upside down, which would have made it run with a gain of about 5.
+- A bridge with two diodes reversed shorts the source: the simulation showed 162 A per diode.
+- A part's name and its model value are separate fields. I had them swapped (name "TIP42C", model "Q3") and got "undefined model".
+- LTspice already has a 1N4007 model, so defining my own caused a "multiple definitions" error.
+- Wires that cross without a dot aren't connected. A dot appears whenever a wire *ends* on another, and one of these shorted VAMP to VSET until I redrew it.
+- With an integrator in the loop, `.op` can fail to converge because capacitors are open in DC. A transient run with `startup` and `.meas` averages worked instead.
+
+**Sourcing (v2)**
+
+- When an exact value isn't sold, combine standard parts: two 1 Ω resistors in parallel for 0.5 Ω, a 2×2 array of ¼ W resistors for 1 W, two capacitors in parallel for 4400 µF. Then redo the calculations with the values you actually have.
+
 ## Next steps
 
 - [ ] Re-run the output range simulation for the build variant (R1 = 150 Ω, 1 kΩ pot)
 - [ ] Order the build variant boards (parts are bought), build and test against the simulation
 - [ ] If built: measure the heatsink's real thermal resistance
+
+**Version 2**
+
+- [x] Design, hand calculations and parts (bought)
+- [x] LTspice stage 1: power path, Q3 regions
+- [x] LTspice stage 2: current loop, CC mode at 5 Ω
+- [ ] Stage 2: CV mode check (R_L = 50 Ω)
+- [ ] Stage 3: add the Q5 CC LED driver
+- [ ] Remaining simulations: load sweep (CV → CC), short-circuit step, temperature sweep, ripple
+- [ ] Perfboard layout (8 × 12 cm for v2, 4 × 6 cm for v1)
+- [ ] Build and compare lab measurements with hand calcs and simulation
 
 <details>
 <summary>Measurement logs</summary>
@@ -271,5 +467,7 @@ Before ordering, I checked the footprints by printing the layout at 1:1 and push
 ![Zener load](images/zener_load_meas.png)
 ![Zener line](images/zener_line_meas.png)
 ![Zener temperature](images/zener_temp_meas.png)
+![v2 stage 1 operating point](images/v2_stage1_op_meas.png)
+![v2 stage 2 current-limit mode](images/v2_stage2_cc_meas.png)
 
 </details>
