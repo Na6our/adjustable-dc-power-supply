@@ -2,7 +2,7 @@
 
 A small bench supply built around the LM317: 15 V DC in, adjustable output, on a 40 × 40 mm board. Designed and verified in LTspice, PCB layout in KiCad.
 
-**Status:** v1 simulation, thermal design and PCB layout done; a test version with locally available parts ([Build variant](#build-variant)) is ready to order and its parts are bought. **v2** adds an adjustable current limit built from BJTs, op-amps and Zener diodes ([Version 2](#version-2-adjustable-current-limit)). Parts are bought, and stages 1 and 2 of the LTspice simulation are done.
+**Status:** v1 simulation, thermal design and PCB layout done; a test version with locally available parts ([Build variant](#build-variant)) is ready to order and its parts are bought. **v2** adds an adjustable current limit built from BJTs, op-amps and Zener diodes ([Version 2](#version-2-adjustable-current-limit)). Parts are bought, and the LTspice simulation is complete (all three stages, load sweep, short circuit, temperature and ripple); next is the perfboard layout.
 
 ## Spec
 
@@ -266,7 +266,7 @@ The rest are the listed parts: LM317, TIP42C, 2 × 2N2222, LM358 with socket, 2 
 | R_L(min) = V_Z / (I_R(min) − I_ZK) | 1.32 kΩ (actual load 37 kΩ) |
 | P_Z(max) = 5.1 × (14.2 − 5.1) / 1.5 kΩ | 31 mW (part is rated 1 W) |
 
-5.1 V sits where the Zener's temperature coefficient crosses zero, so the current limit barely drifts.
+I chose 5.1 V because it's close to the voltage where a Zener's temperature coefficient changes sign, so the drift is small. The LTspice model still shows +1.3 mV/°C (see the temperature sweep).
 
 **Current limit.** U2A has a gain of 1 + R9/R8 = 1 + 100k/10k = 11. U2B forces V_AMP = V_SET, so:
 
@@ -357,11 +357,134 @@ Vdrv is replaced by the Zener reference and the two op-amps.
 
 The op-amp pulled DRV down from ≈ 12 V to 1.72 V. That moved Q3 from saturation into the active region and held the current at 0.248 A. Q3 now dissipates 10.08 V × 0.25 A ≈ 2.5 W.
 
+**Voltage mode** (R_L = 50 Ω, 0.1 A, below the limit):
+
+| | Hand calc | LTspice |
+|---|---|---|
+| V_OUT | 5.049 V | 5.048 V |
+| I_load | 0.101 A | 0.101 A |
+| V_AMP = 11 × 0.5 × 0.109 A | 0.600 V | 0.600 V (< V_SET = 1.376 V) |
+| V_DRV | high | 12.85 V |
+| V_EC3 | ≈ 0.05 V | 0.034 V, **Q3 saturated** |
+
+With the current below the limit, V_AMP < V_SET, so U2B's output goes to its positive rail and Q3 is fully on. The LM317 sets the voltage exactly as in stage 1. The LT1013 swings to about V_B − 0.6 V; a real LM358 only reaches about V_B − 1.5 V (≈ 11.9 V), which still drives Q2 to about 41 mA.
+
 ![CC start-up](images/v2_stage2_cc_startup.png)
 
 *Figure 19: Load current after switch-on with a 5 Ω load.*
 
 The current doesn't jump to the limit. It follows C6 charging. The time constant τ = (RTOP ∥ RV2) × C6 = (27k ∥ 10k) × 1 µF = 7.3 ms. After one τ the current should be 0.63 × 248 = 156 mA, and the plot shows that at about 7 ms. So C6 filters the setpoint and also gives the current limit a soft start.
+
+#### Stage 3: CC indicator LED
+
+![LTspice LED driver](images/v2_ltspice_led.png)
+
+*Figure 20: LTspice CC indicator. DZ2 shifts the DRV level down, Q5 switches, and LED1 lights when Q5 is off.*
+
+A 6.8 V Zener (DZ2) between DRV and Q5's base works as a level shifter. Q5 only switches on when DRV is above about V_Z2 + V_BE + R12 × (V_BE / R13) = 6.8 + 0.65 + 0.65 = 8.1 V. DRV is ≈ 12.8 V in voltage mode and ≈ 1.7 V in current-limit mode, so it is always well clear of that threshold.
+
+| | Voltage mode (R_L = 50 Ω) | Current-limit mode (R_L = 5 Ω) |
+|---|---|---|
+| V_DRV | 12.80 V | 1.72 V |
+| DZ2 | Conducts | Blocks |
+| Q5 | **Saturated**: V_CE = 0.051 V | **Cut off** |
+| LED current | 7 pA, **off** | 5.28 mA, **on** |
+| Hand calc | I_B5 ≈ (12.8 − 6.8 − 0.65)/10k − 0.65/10k = 0.47 mA, against 6.1 mA / 150 = 0.04 mA needed | I_LED = (13.4 − 1.79) / 2.2k = 5.27 mA |
+
+In voltage mode Q5 gets about 10× the base current it needs, which is the saturation proof. Adding the LED stage pulled V_DRV down by only 0.05 V, and every other value stayed the same as in stage 2.
+
+#### Load sweep: CV → CC
+
+R_L was stepped from 100 Ω down to 0.1 Ω (`.step param R list ...`), with a 100 ms transient at each step averaged over the last 20 ms.
+
+![Load sweep](images/v2_load_sweep.png)
+
+*Figure 21: LED current (top), load current (middle) and output voltage (bottom) against load resistance (log scale). Above about 21 Ω the supply holds 5.05 V (CV); below it, the current is held near 0.248 A (CC) and the LED switches on.*
+
+The corner should be where the CV current reaches the limit:
+
+```
+R_corner = V_OUT / (I_RS − I_div) = 5.05 / (0.2502 − 0.0084) = 20.9 Ω
+```
+
+In the simulation it falls between the 20 Ω and 22 Ω steps. The CC current isn't perfectly flat: RS carries the load current *plus* the LM317 divider current I_div = V_OUT / (R1 + R2), and the loop holds that total constant. Near a short I_div ≈ 0 and I_load ≈ 0.250 A. At 20 Ω, V_OUT = 4.85 V, so I_div = 8.1 mA and I_load = 0.242 A. The limit therefore depends on V_OUT by up to about 3 %.
+
+**Power in Q3:**
+
+| R_L | Mode | P_Q3 |
+|---|---|---|
+| 100 – 22 Ω | CV | 1 – 15 mW (saturated) |
+| 20 Ω | CC | 1.62 W |
+| 10 Ω | CC | 2.22 W |
+| 5 Ω | CC | 2.53 W |
+| 0.1 Ω (short) | CC | **2.83 W** |
+
+The worst case is a short, as predicted. The hand estimate was (13.45 − 1.9) × 0.25 ≈ 2.9 W. At 2.83 W with the assumed 25 °C/W heatsink, T_J = 25 + 2.83 × (1.92 + 0.5 + 25) ≈ 103 °C in a 25 °C lab, which is under the 150 °C rating. In CC mode, Q3 takes the heat that the LM317 would otherwise take; the LM317 only drops its ≈ 1.8 V dropout.
+
+#### Short-circuit step
+
+With a 50 Ω load (CV mode), a voltage-controlled switch (S1, model `SC`, R_on = 0.01 Ω) shorts OUT to ON from 40 ms to 70 ms.
+
+![LTspice short-circuit switch](images/v2_ltspice_short_switch.png)
+
+*Figure 22: The short-circuit switch. Vsc closes S1 from 40 ms to 70 ms.*
+
+![Short-circuit step](images/v2_short_circuit.png)
+
+*Figure 23: Current through R5 (top), output voltage (middle) and LED current (bottom). The output is shorted at 40 ms and released at 70 ms.*
+
+| | Hand calc | LTspice |
+|---|---|---|
+| Peak current when shorted | LM317 internal limit, ≈ 2.2 A typical | 2.56 A, lasting < 1 ms |
+| Time for the loop to take control | ≈ 1 ms | 0.76 ms |
+| Current during the short = V_SET / (11 × 0.5) | 0.250 A | 0.2504 A |
+| V_OUT after the short is removed | 5.049 V | 5.006 V after 40 ms, still rising |
+| Overshoot | none (C3 soft start) | none: V_max = 5.024 V |
+
+* **At the short:** for the first 0.76 ms the op-amp loop hasn't reacted yet, so the only limit is the LM317's internal one. That spike lasts far too briefly to heat anything; the TIP42C is rated for 6 A.
+* **During the short:** the loop holds 0.250 A with V_OUT = 0, and the LED is on.
+* **After the short:** the LED goes off straight away. V_OUT climbs back slowly because C3 (22 µF on ADJ) has to recharge, which acts as a soft start with no overshoot.
+* **At power-on:** the LED lights briefly for the first ≈ 5 ms. C6 starts empty, so the current limit starts at 0 A and the supply is briefly in CC mode. On the real board the LED will blink once at switch-on.
+
+#### Temperature sweep
+
+In CC mode (R_L = 5 Ω), I stepped the temperature through −20, 0, 25, 50 and 85 °C (`.step temp list ...`).
+
+![Temperature sweep](images/v2_temp_sweep.png)
+
+*Figure 24: Current limit (top) and V_DRV (bottom) from −20 to 85 °C. The current axis only spans 245–252 mA, so the slope looks steeper than it is: the total change is 2.6 %. V_DRV falls by 0.67 V to compensate for the transistors' temperature drift.*
+
+| T (°C) | I_load (mA) | V_Z (V) | I_load / V_Z | V_DRV (V) |
+|---|---|---|---|---|
+| −20 | 245.40 | 5.0317 | 0.048772 | 2.062 |
+| 0 | 246.65 | 5.0572 | 0.048772 | 1.903 |
+| 25 | 248.20 | 5.0891 | 0.048771 | 1.730 |
+| 50 | 249.76 | 5.1210 | 0.048771 | 1.579 |
+| 85 | 251.94 | 5.1657 | 0.048771 | 1.394 |
+
+* **The current limit drifts +2.6 % over 105 °C (+0.025 %/°C).** That drift comes entirely from the Zener: I_load / V_Z stays the same to 5 significant figures, because I_lim = V_Z × 10/37 / 5.5. The model's Zener has a temperature coefficient of +1.28 mV/°C. Nothing in the transistors adds any drift.
+* **V_DRV falls by 6.4 mV/°C** (0.67 V over the range). As the transistors warm up, Q2's V_BE drops by about 2 mV/°C and Q3's β rises, so Q3 needs less base current. The op-amp lowers DRV to exactly compensate. That's the feedback loop cancelling V_BE drift.
+* **Compared with a V_BE-based limiter:** a classic "transistor across the sense resistor" current limit trips at V_BE ≈ 0.65 V, which drifts by −2 mV/°C (−0.3 %/°C). Over the same range that would be about −30 %, compared with +2.6 % here.
+
+The real 1N4733A's coefficient may differ from the model's. I'll measure it in the lab (V_Z at room temperature and warmed).
+
+#### Ripple (12 VAC input)
+
+V1 was changed to a 12 V RMS, 50 Hz sine (16.97 V peak) with 0.4 Ω in series to stand in for a transformer winding. R_L = 25 Ω (≈ 0.2 A, CV mode).
+
+![Ripple](images/v2_ripple.png)
+
+*Figure 25: Bulk capacitor voltage V_B (top) with its 100 Hz sawtooth ripple, and the regulated output (bottom). The output ramps up over ≈ 40 ms (C3 soft start), then stays flat.*
+
+| | Hand calc | LTspice |
+|---|---|---|
+| ΔV_r = I / (2fC), load current only (0.20 A) | 0.46 V p-p | 0.478 V p-p |
+| V_B peak | 16.97 − 2 diode drops − I·R_winding ≈ 14.6 V | 14.58 V |
+| V_B min | must stay > 5.05 + 0.1 + 2 + 0.1 ≈ 7.3 V | 14.11 V |
+| Output ripple | — | 15.9 µV p-p |
+| Ripple rejection | v1 measured 89.2 dB with C3 | 20 log(0.478 / 15.9 µ) = **89.6 dB** |
+
+The ripple is a little higher than the load-only estimate because C4 also supplies the circuit's own standby current: Q3's base drive, the Zener, the op-amps and the LED stage, about 50 mA in total. Counting that (≈ 0.26 A) gives 0.59 V. That's an upper bound, since the formula assumes C4 discharges for the whole half-cycle. The simulated 0.478 V sits between the two estimates. V_B never falls anywhere near the LM317's dropout, so a 12 VAC transformer would also support the full 9.6 V output. The LM317 removes 89.6 dB of ripple, the same as in v1, so adding the current loop didn't affect ripple rejection.
 
 ## What I learned
 
@@ -443,9 +566,12 @@ The current doesn't jump to the limit. It follows C6 charging. The time constant
 - [x] Design, hand calculations and parts (bought)
 - [x] LTspice stage 1: power path, Q3 regions
 - [x] LTspice stage 2: current loop, CC mode at 5 Ω
-- [ ] Stage 2: CV mode check (R_L = 50 Ω)
-- [ ] Stage 3: add the Q5 CC LED driver
-- [ ] Remaining simulations: load sweep (CV → CC), short-circuit step, temperature sweep, ripple
+- [x] Stage 2: CV mode check (R_L = 50 Ω)
+- [x] Stage 3: add the Q5 CC LED driver
+- [x] Load sweep (CV → CC)
+- [x] Short-circuit step
+- [x] Temperature sweep
+- [x] Ripple (12 VAC)
 - [ ] Perfboard layout (8 × 12 cm for v2, 4 × 6 cm for v1)
 - [ ] Build and compare lab measurements with hand calcs and simulation
 
@@ -465,5 +591,12 @@ The current doesn't jump to the limit. It follows C6 charging. The time constant
 ![Zener temperature](images/zener_temp_meas.png)
 ![v2 stage 1 operating point](images/v2_stage1_op_meas.png)
 ![v2 stage 2 current-limit mode](images/v2_stage2_cc_meas.png)
+![v2 stage 2 voltage mode](images/v2_stage2_cv_meas.png)
+![v2 stage 3 voltage mode, LED off](images/v2_stage3_cv_meas.png)
+![v2 stage 3 current-limit mode, LED on](images/v2_stage3_cc_meas.png)
+![v2 load sweep, Q3 power](images/v2_load_sweep_pq3_meas.png)
+![v2 short-circuit step](images/v2_short_circuit_meas.png)
+![v2 temperature sweep](images/v2_temp_sweep_meas.png)
+![v2 ripple](images/v2_ripple_meas.png)
 
 </details>
