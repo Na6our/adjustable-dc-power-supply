@@ -299,9 +299,9 @@ I'm building the LTspice model in three stages so that each part works before th
 
 A voltage source (Vdrv) stands in for the op-amp, so I can set Q3's drive directly.
 
-![Stage 1 schematic](images/v2_stage1_ltspice.png)
+![LTspice power path](images/v2_ltspice_power.png)
 
-*Figure 16: Stage 1 test circuit. Vdrv replaces the op-amp output.*
+*Figure 16: LTspice power path. In stage 1, a voltage source (Vdrv) drove the DRV net; in stage 2, DRV comes from U2B (Figure 18).*
 
 **Operating point** (Vdrv = 11.8 V, R_L = 50 Ω):
 
@@ -337,13 +337,9 @@ With the datasheet-style β of 90, my first estimate was 2.5 V. The simulation s
 
 Vdrv is replaced by the Zener reference and the two op-amps.
 
-![Stage 2 control schematic](images/v2_stage2_ltspice.png)
+![LTspice control circuit](images/v2_ltspice_control.png)
 
-*Figure 18: Stage 2 additions. U2B's output becomes DRV.*
-
-![Stage 2 in LTspice](images/v2_stage2_control_ltspice.png)
-
-*Figure 19: The stage 2 control circuit in LTspice.*
+*Figure 18: LTspice control circuit added in stage 2. U2B's output drives DRV. RV3 is the current-set pot (wiper = 1 is the maximum limit), and D3 is the 5.1 V Zener.*
 
 `.op` couldn't find a DC solution: in DC, C7 is an open circuit, so U2B has no feedback. I used a transient run with `startup` instead and averaged the last 20 ms with `.meas`.
 
@@ -363,7 +359,7 @@ The op-amp pulled DRV down from ≈ 12 V to 1.72 V. That moved Q3 from saturatio
 
 ![CC start-up](images/v2_stage2_cc_startup.png)
 
-*Figure 20: Load current after switch-on with a 5 Ω load.*
+*Figure 19: Load current after switch-on with a 5 Ω load.*
 
 The current doesn't jump to the limit. It follows C6 charging. The time constant τ = (RTOP ∥ RV2) × C6 = (27k ∥ 10k) × 1 µF = 7.3 ms. After one τ the current should be 0.63 × 248 = 156 mA, and the plot shows that at about 7 ms. So C6 filters the setpoint and also gives the current limit a soft start.
 
